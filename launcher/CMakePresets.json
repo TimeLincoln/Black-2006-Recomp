@@ -48,6 +48,13 @@
       "displayName": "Linux (warnings as errors)",
       "binaryDir": "${sourceDir}/../build-launcher-linux-ci",
       "cacheVariables": { "BLACK_LAUNCHER_WARNINGS_AS_ERRORS": "ON" }
+    },
+    {
+      "name": "linux-portable",
+      "inherits": "linux-release",
+      "displayName": "Linux (portable, for the AppImage)",
+      "binaryDir": "${sourceDir}/../build-launcher-linux-portable",
+      "cacheVariables": { "BLACK_LAUNCHER_STATIC_LIBSTDCXX": "ON", "BLACK_LAUNCHER_TESTS": "OFF" }
     }
   ],
   "buildPresets": [
@@ -56,7 +63,8 @@
     { "name": "windows-ci", "configurePreset": "windows-ci", "configuration": "Release" },
     { "name": "linux-release", "configurePreset": "linux-release" },
     { "name": "linux-debug", "configurePreset": "linux-debug" },
-    { "name": "linux-ci", "configurePreset": "linux-ci" }
+    { "name": "linux-ci", "configurePreset": "linux-ci" },
+    { "name": "linux-portable", "configurePreset": "linux-portable" }
   ],
   "testPresets": [
     { "name": "windows-release", "configurePreset": "windows-release", "configuration": "Release", "output": { "outputOnFailure": true } },

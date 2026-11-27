@@ -10,8 +10,10 @@ build can also run on x86_64 Linux through Wine/Proton; see [Linux setup](docs/l
 
 1. Open the [release downloads](https://github.com/portingpete/Black-2006-Recomp/releases).
    On Windows, download **BLACK-0.1.0-alpha.5-starter.zip**. On Linux, use
-   **BLACK-0.1.0-alpha.5-starter.tar.gz**. GitHub's **Source code** downloads do not
-   include the compiled launchers or required submodule sources.
+   **BLACK-0.1.0-alpha.5-starter.tar.gz**, or the single-file
+   **BLACK-0.1.0-alpha.5-x86_64.AppImage**, which also carries the complete build toolchain, so
+   no build packages are needed ([AppImage](docs/linux.md#appimage)). GitHub's **Source code**
+   downloads do not include the compiled launchers or required submodule sources.
 2. Extract the **whole archive** into a writable folder, for example `C:\Games\BLACK`.
    Open **BLACK Launcher.exe** on Windows, or **BLACK Settings.sh** on Linux.
 3. Choose **Your disc** and select your own supported **original Xbox** BLACK disc

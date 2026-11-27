@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=BLACK
+GenericName=BLACK (2006) Recomp
+Comment=Set up, build and play BLACK from your own Xbox disc
+Exec=black-2006-recomp %f
+Icon=black-2006-recomp
+Terminal=false
+Categories=Game;ActionGame;
+Keywords=Xbox;recompilation;shooter;
+Actions=Play;
+
+[Desktop Action Play]
+Name=Play BLACK
+Exec=black-2006-recomp --play

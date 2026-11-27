@@ -33,6 +33,9 @@ endif()
 
 option(BLACK_LAUNCHER_TESTS "Build the launcher unit tests" ON)
 option(BLACK_LAUNCHER_WARNINGS_AS_ERRORS "Treat warnings in launcher code as errors" OFF)
+# Portable Linux packages (the AppImage) link the C++ runtime into the launcher, so it starts on distributions
+# whose libstdc++ is older than the build host's. glibc and the Vulkan loader stay system libraries.
+option(BLACK_LAUNCHER_STATIC_LIBSTDCXX "Link libstdc++ and libgcc statically (Linux)" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(LauncherWarnings)

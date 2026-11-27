@@ -5,6 +5,61 @@ It needs an AVX2 CPU. The Direct3D 11 renderer is translated by Wine or DXVK; th
 is a compatibility build. **BLACK Launcher** itself is a native Linux program
 (X11 or Wayland, and a graphics driver with Vulkan); it starts the game in Wine.
 
+## AppImage
+
+`BLACK-<version>-x86_64.AppImage` is the starter and its complete build toolchain in one file. Make it
+executable and open it:
+
+```bash
+chmod +x BLACK-0.1.0-alpha.5-x86_64.AppImage
+./BLACK-0.1.0-alpha.5-x86_64.AppImage            # the launcher: your disc, Build the game, settings, Play
+./BLACK-0.1.0-alpha.5-x86_64.AppImage --play     # play straight away
+```
+
+Nothing needs to be installed to **build** the game: the AppImage brings LLVM 18 (clang-cl, lld-link, llvm-lib,
+llvm-rc, llvm-mt), CMake 3.31, Ninja, Python 3.12 with venv/pip, and a host C/C++ compiler (clang with a glibc 2.39
+/ GCC 13 sysroot) for the Rust build scripts. The first build still needs network access: it downloads Rust,
+the Rust crates, and Microsoft's SDK/CRT headers and import libraries through xwin, as described below (their
+licenses do not allow bundling them). To **play**, install Wine (or use Steam Proton) as described in
+[Wine](#wine); the AppImage does not include it, because it must match your graphics drivers.
+
+The AppImage is read-only, so on its first start it sets up a writable project folder
+**next to the AppImage**: `BLACK-2006-Recomp/`. Your disc, the game it builds, the Wine prefix, saves, settings
+and logs are kept there, exactly as in an extracted starter. The build tools are copied once into
+`BLACK-2006-Recomp/.appimage-toolchain/` (about 500 MB; the build records their paths, and the AppImage is
+mounted at a different path on every start). Set `BLACK_HOME=/path/to/folder` to use another folder.
+The folder must be on a writable, case-sensitive Linux filesystem that allows running programs (not FAT,
+exFAT or NTFS); the AppImage stops with a message otherwise. Paths with spaces are fine.
+
+A newer AppImage updates the starter files in that folder and replaces the build tools; your files in
+`game/`, `bin/`, `save/`, `local/`, `.wine/` and `.proton/` are never touched, and starter files you changed
+are moved to `.appimage-backup/` first. **Add to Steam** and **Install Linux Shortcuts.sh** point at the
+launcher inside the project folder, so they keep working, and keep using the bundled build tools, even when the
+AppImage is moved. If you move the AppImage, move its `BLACK-2006-Recomp/` folder with it (or set
+`BLACK_HOME`), otherwise the next start creates a new, empty one.
+
+The AppImage needs an x86_64 CPU with AVX2 and glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Debian 13 and
+later), and FUSE to mount itself; without FUSE, run it with `APPIMAGE_EXTRACT_AND_RUN=1`.
+
+Known limitation: the bundled `llvm-mt` comes from LLVM's official release, which is built without libxml2, so it
+cannot merge manifests. The game's build does not run it (CMake embeds the manifest through lld-link), but
+custom build changes that call `mt` need the distribution's `llvm-18` instead.
+
+To build the AppImage yourself (as the `appimage` job in `.github/workflows/release-launchers.yml` does):
+
+```bash
+(cd launcher && cmake --preset linux-portable && cmake --build --preset linux-portable --target black_launcher)
+mkdir -p build-appimage-launcher && cp 'build-launcher-linux-portable/bin/BLACK Launcher' build-appimage-launcher/
+python3 scripts/release/build_release.py --launchers build-appimage-launcher --output releases/appimage
+python3 scripts/appimage/build_toolchain.py build-appimage-toolchain
+python3 scripts/release/build_appimage.py --starter "releases/appimage/BLACK-$(cat VERSION)-starter.tar.gz" \
+    --toolchain build-appimage-toolchain
+```
+
+Every downloaded input (LLVM, CMake, Ninja, Python, Ubuntu packages, appimagetool and its runtime) is pinned by
+URL and SHA-256 in `scripts/appimage/build_toolchain.py` and `scripts/release/build_appimage.py`.
+`python3 scripts/release/test_appimage.py` tests the install/update rules and AppRun.
+
 ## Build entirely on Linux
 
 The starter contains the compiled launcher and all host source. Open the launcher

@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# BLACK AppImage entry point. The AppImage is read-only, while the launcher keeps the player's disc, the
+# locally built game, Wine/Proton prefixes, saves and settings inside its project folder. So the AppImage
+# installs (or updates) the starter and its bundled build toolchain into a writable project folder and runs the
+# native launcher there:
+#
+#   <folder containing the .AppImage>/BLACK-2006-Recomp/     default, portable
+#   $BLACK_HOME                                              if set
+#
+# Arguments are passed to BLACK Launcher (for example --play, --build, or an ISO path).
+set -euo pipefail
+
+appdir=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
+share="$appdir/usr/share/black-2006-recomp"
+starter="$share/starter"
+
+dialogs=1
+for option in "$@"; do
+    if [[ $option == --no-dialogs ]]; then dialogs=0; fi
+done
+fail() {
+    printf 'BLACK: %s\n' "$*" >&2
+    if (( dialogs )) && command -v zenity >/dev/null 2>&1; then
+        zenity --error --title='BLACK' --text="$*" 2>/dev/null || true
+    fi
+    exit 1
+}
+
+[[ $(uname -m) == x86_64 ]] || fail 'BLACK requires an x86_64 Linux system with an AVX2 CPU.'
+
+# The launcher is built against the glibc of the build system (its C++ runtime is linked in).
+required=$(<"$share/glibc-required")
+installed=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}') || installed=
+if [[ -z $installed ]]; then
+    fail "BLACK needs a glibc-based Linux distribution (glibc $required or newer)."
+fi
+if [[ $(printf '%s\n%s\n' "$required" "$installed" | sort -V | head -n1) != "$required" ]]; then
+    fail "BLACK needs glibc $required or newer; this system has $installed. Update your distribution, or build from the starter archive."
+fi
+if [[ -x "$share/toolchain/bin/python3" ]]; then
+    python=("$share/toolchain/bin/python3")   # the bundled interpreter; nothing needed from the system
+else
+    command -v python3 >/dev/null 2>&1 || fail 'BLACK needs Python 3 (python3) to set up its project folder.'
+    python=(python3)
+fi
+
+if [[ -n ${BLACK_HOME:-} ]]; then
+    project=$BLACK_HOME
+elif [[ -n ${APPIMAGE:-} ]]; then
+    project="$(dirname -- "$APPIMAGE")/BLACK-2006-Recomp"
+else
+    project="$(dirname -- "$appdir")/BLACK-2006-Recomp"   # an extracted AppImage (squashfs-root)
+fi
+[[ $project == /* ]] || project="$PWD/$project"
+
+where="BLACK keeps your disc, the game it builds, saves and settings in $project"
+mkdir -p -- "$project" 2>/dev/null || fail "$where, but that folder cannot be created. Move the AppImage to a writable folder, or set BLACK_HOME=/path/to/folder."
+[[ -w $project ]] || fail "$where, but that folder is not writable. Move the AppImage to a writable folder, or set BLACK_HOME=/path/to/folder."
+
+# The build needs a case-sensitive filesystem and the launcher must be executable there (not FAT/exFAT/NTFS
+# or a noexec mount). Check with throwaway files before installing anything.
+probe="$project/.appimage-probe-$$"
+trap 'rm -f -- "$probe"' EXIT
+printf '#!/bin/sh\nexit 0\n' > "$probe"
+chmod 755 "$probe"
+if [[ -e "$project/.APPIMAGE-PROBE-$$" ]]; then
+    fail "$where, which is on a case-insensitive filesystem. Use a Linux filesystem (ext4, btrfs, xfs ...), or set BLACK_HOME."
+fi
+"$probe" 2>/dev/null || fail "$where, but programs cannot run from there (noexec mount, or FAT/exFAT/NTFS). Use a Linux filesystem, or set BLACK_HOME."
+rm -f -- "$probe"
+trap - EXIT
+
+"${python[@]}" -I "$share/sync_starter.py" "$starter" "$project" || fail "Could not set up $project. See the message above."
+# The complete build toolchain (LLVM, CMake, Ninja, Python, host compiler): installed into the project once per
+# version, because the build records tool paths and the AppImage's mount point changes on every start.
+if [[ -f "$share/toolchain/toolchain.json" ]]; then
+    "${python[@]}" -I "$share/sync_starter.py" --toolchain "$share/toolchain" "$project" ||
+        fail "Could not install the build tools into $project. See the message above."
+fi
+
+launcher="$project/BLACK Launcher"
+[[ -x "$launcher" ]] || fail "The launcher is missing from $project."
+# Desktop shortcuts start without arguments: run inside the project, like Play BLACK.sh does. Explicit
+# arguments can be paths relative to the calling terminal, so keep its directory then.
+if (( $# == 0 )); then cd -- "$project"; fi
+unset ARGV0   # set by the AppImage runtime; not meaningful to the launcher or the game
+exec "$launcher" --project-dir "$project" "$@"

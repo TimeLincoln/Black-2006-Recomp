@@ -242,8 +242,18 @@ void detectWindows(Toolchain& toolchain, const ProjectLayout& project) {
     toolchain.canInstall = captureOutput("winget", {"--version"}).has_value();
 }
 #else
-void detectLinux(Toolchain& toolchain) {
+void detectLinux(Toolchain& toolchain, const ProjectLayout& project) {
     const std::vector<fs::path> llvm = {"/usr/lib/llvm-18/bin"};
+    // The AppImage installs its build tools into the project (scripts/appimage/AppRun); they come first, so a
+    // launcher started without the AppImage (a Steam shortcut, Play BLACK.sh) builds with the same tools.
+    const fs::path bundled = project.root() / ".appimage-toolchain" / "current" / "bin";
+    const auto bundledFirst = [&bundled](const std::string& name, std::vector<fs::path> found) {
+        if (isFile(bundled / name)) {
+            found.erase(std::remove(found.begin(), found.end(), bundled / name), found.end());
+            found.insert(found.begin(), bundled / name);
+        }
+        return found;
+    };
     const auto all = [&](Tool& tool, const std::vector<std::string>& programs) {
         tool.found = true;
         for (const std::string& name : programs) {
@@ -251,7 +261,7 @@ void detectLinux(Toolchain& toolchain) {
             for (const fs::path& folder : llvm) {
                 extra.push_back(folder / name);
             }
-            const auto found = candidates(name, extra);
+            const auto found = bundledFirst(name, candidates(name, extra));
             if (found.empty()) {
                 tool.found = false;
                 return;
@@ -269,9 +279,13 @@ void detectLinux(Toolchain& toolchain) {
     all(cmake, {"cmake", "ninja"});
     toolchain.tools.push_back(cmake);
     Tool python{"python", "PYTHON", "Translates the game's code from your disc."};
-    pick(python, candidates("python3", {}), {"--version"}, 3, 10);
+    pick(python, bundledFirst("python3", candidates("python3", {})), {"--version"}, 3, 10);
     toolchain.tools.push_back(python);
-    Tool git{"git", "GIT", "Fetches the build's pinned tools and missing project parts."};
+    // Git only fetches a clone's missing submodules; a release archive (and the AppImage) has them
+    std::error_code error;
+    const bool needGit = fs::exists(project.root() / ".git", error) &&
+                         !isFile(project.root() / "third_party" / "xboxrecomp" / "CMakeLists.txt");
+    Tool git{"git", "GIT", "Fetches the parts of the project a clone is missing.", needGit};
     pick(git, candidates("git", {}), {"--version"}, 2, 0);
     toolchain.tools.push_back(git);
     Tool wine{"wine", "WINE", "Runs the game once it is built (or set BLACK_PROTON for Proton).", false};
@@ -339,8 +353,7 @@ Toolchain detectToolchain(const ProjectLayout& project) {
 #ifdef _WIN32
     detectWindows(toolchain, project);
 #else
-    (void)project;
-    detectLinux(toolchain);
+    detectLinux(toolchain, project);
 #endif
     for (const Tool& tool : toolchain.tools) {
         if (tool.found && tool.key != "cpp") {

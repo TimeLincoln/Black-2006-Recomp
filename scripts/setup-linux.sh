@@ -15,7 +15,14 @@ done
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Use an x86_64 Linux host.' >&2; exit 1; }
 # Ubuntu keeps clang-cl and several LLVM utilities in its versioned bin folder.
 if [[ -d /usr/lib/llvm-18/bin ]]; then export PATH="/usr/lib/llvm-18/bin:$PATH"; fi
-for tool in python3 git cmake ninja clang-cl lld-link llvm-lib llvm-rc llvm-mt cc c++; do
+# The AppImage installs its complete build toolchain into the project (scripts/appimage/AppRun); it wins.
+if [[ -d "$project_root/.appimage-toolchain/current/bin" ]]; then
+    export PATH="$project_root/.appimage-toolchain/current/bin:$PATH"
+fi
+required_tools=(python3 cmake ninja clang-cl lld-link llvm-lib llvm-rc llvm-mt cc c++)
+# Git only fetches a clone's missing submodules; a release archive (and the AppImage) has them.
+if [[ -e "$project_root/.git" ]]; then required_tools+=(git); fi
+for tool in "${required_tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing $tool; see docs/linux.md for Linux build dependencies." >&2; exit 1; }
 done
 # The native launcher (launcher/, C++ on Walnut), copied to $1. It needs the X11/Wayland development packages

@@ -53,9 +53,72 @@ jobs:
           python-version: '3.12'
       - name: Shell, path, prefix and package regressions
         run: |
-          bash -n ./*.sh scripts/linux/launch.sh
+          bash -n ./*.sh scripts/linux/launch.sh scripts/appimage/AppRun
           python scripts/linux/test_launch.py
           python scripts/release/test_release.py
+          python scripts/release/test_appimage.py
+  appimage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install native Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build build-essential desktop-file-utils zstd wine64 \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev libwayland-bin \
+            wayland-protocols libxkbcommon-dev libvulkan1
+      - name: Build the portable launcher (C++ runtime linked in)
+        run: |
+          cd launcher
+          cmake --preset linux-portable
+          cmake --build --preset linux-portable --target black_launcher
+      - uses: actions/cache@v4
+        with:
+          path: .work/appimage-tools
+          key: appimage-tools-${{ hashFiles('scripts/appimage/build_toolchain.py', 'scripts/release/build_appimage.py') }}
+      - name: Assemble the bundled build toolchain (LLVM, CMake, Ninja, Python, host compiler)
+        run: python3 scripts/appimage/build_toolchain.py build-appimage-toolchain
+      - name: Package the starter and the AppImage
+        run: |
+          mkdir -p build-appimage-launcher
+          cp 'build-launcher-linux-portable/bin/BLACK Launcher' build-appimage-launcher/
+          python3 scripts/release/build_release.py --launchers build-appimage-launcher --output releases/appimage
+          python3 scripts/release/build_appimage.py --starter "releases/appimage/BLACK-$(cat VERSION)-starter.tar.gz" \
+            --toolchain build-appimage-toolchain
+          desktop-file-validate scripts/appimage/black-2006-recomp.desktop
+      - name: Smoke test (project folder with spaces, no window)
+        run: |
+          image=$(ls releases/appimage/*.AppImage)
+          chmod +x "$image"
+          home="$RUNNER_TEMP/black home with spaces"
+          APPIMAGE_EXTRACT_AND_RUN=1 BLACK_HOME="$home" "$image" --help
+          test -x "$home/BLACK Launcher"
+          test -L "$home/.appimage-toolchain/current"
+          APPIMAGE_EXTRACT_AND_RUN=1 BLACK_HOME="$home" "$image" --settings > /dev/null
+      - name: Cross-build with only the bundled toolchain on PATH
+        run: |
+          home="$RUNNER_TEMP/black home with spaces"
+          tools="$RUNNER_TEMP/no build tools"
+          mkdir -p "$tools"
+          for tool in bash sh env dirname basename readlink realpath mkdir rm cp mv ln cat head tail sort uniq tr \
+              cut sed awk grep printf uname getconf sha256sum chmod touch date find xargs wc tee mktemp ls stat \
+              nproc wine wineserver wineboot; do
+            if path=$(command -v "$tool"); then ln -sf "$path" "$tools/$tool"; fi
+          done
+          for tool in cc gcc clang cmake ninja python3 git; do
+            if PATH="$tools" command -v "$tool" >/dev/null; then echo "$tool leaked into the test PATH"; exit 1; fi
+          done
+          cd "$home"
+          env -i HOME="$HOME" PATH="$home/.appimage-toolchain/current/bin:$tools" \
+            bash -c 'python3 scripts/linux/bootstrap_toolchain.py && bash scripts/linux/test_cross_build.sh'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLACK-AppImage
+          path: |
+            releases/appimage/*.AppImage
+            releases/appimage/*.AppImage.sha256
   linux-cross-build:
     runs-on: ubuntu-24.04
     steps:
